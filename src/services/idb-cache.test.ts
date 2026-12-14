@@ -34,6 +34,7 @@ import {
   setCachedStreamMime,
   setCachedChannelHealth,
   setCachedSubtitle,
+  setPlaylistCacheWriteDisabled,
 } from './idb-cache';
 import {
   CACHE_META_STORE,
@@ -98,6 +99,7 @@ async function withQuota<T>(quota: number, usage: number, run: () => Promise<T>)
 
 describe('idb-cache', () => {
   beforeEach(async () => {
+    setPlaylistCacheWriteDisabled(false);
     localStorage.clear();
     // Keeps the 384 MiB budget the tests below were written against.
     stubNavigator('storage', { estimate: async () => ({ usage: 0, quota: STANDARD_QUOTA }) });
@@ -105,6 +107,7 @@ describe('idb-cache', () => {
   });
 
   afterEach(() => {
+    setPlaylistCacheWriteDisabled(true);
     Reflect.deleteProperty(navigator, 'storage');
     delete (navigator as Navigator & { webkitTemporaryStorage?: unknown }).webkitTemporaryStorage;
   });
@@ -1305,6 +1308,18 @@ describe('idb-cache', () => {
       expect(held.release).toHaveBeenCalledTimes(1);
       await flushCacheWrites();
       expect(held.write).not.toHaveBeenCalled();
+    });
+
+    it('writes nothing and releases the held channels while the playlist cache is off', async () => {
+      setPlaylistCacheWriteDisabled(true);
+      const channels = [channel('ch1')];
+      const held = holdInWorker(channels);
+      scheduleCachedPlaylist(channels);
+      expect(held.release).toHaveBeenCalledTimes(1);
+
+      await flushCacheWrites();
+      expect(held.write).not.toHaveBeenCalled();
+      expect(await getCachedPlaylist()).toBeNull();
     });
 
     it('drops held channels whose refresh went stale or was replaced', async () => {

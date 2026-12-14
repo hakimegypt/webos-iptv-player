@@ -331,6 +331,15 @@ export function playlistCacheToken(): PlaylistCacheToken {
   return { signature: playlistSourceSignature(), generation: playlistGeneration };
 }
 
+// The playlist record is too large for the TV storage (53k channels ~ 26MB),
+// so writing it only fails and evicts other data. Reload from the source instead.
+let playlistCacheWriteDisabled = true;
+
+/** Test hook: lets tests exercise the write path while production keeps it off. */
+export function setPlaylistCacheWriteDisabled(disabled: boolean): void {
+  playlistCacheWriteDisabled = disabled;
+}
+
 export function scheduleCachedPlaylist(
   channels: Channel[],
   epgSources: EpgSource[] = [],
@@ -340,6 +349,10 @@ export function scheduleCachedPlaylist(
   sourceIds?: string[],
 ): void {
   if (!channels.length) return;
+  if (playlistCacheWriteDisabled) {
+    releaseHeldRecord(channels);
+    return;
+  }
   if (
     token.generation !== playlistGeneration
     || token.signature !== playlistSourceSignature()
